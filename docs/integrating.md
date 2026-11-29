@@ -120,8 +120,9 @@ listed in [`agents.go`](../internal/agent/agents.go). A row gets your
 app's name and icon, shows when your app is installed, lets the user pick
 its model (and reasoning) from magpie's catalog, follows the catalog as
 providers change, and on disconnect puts back what your app had before.
-There is no runtime registration: a row is added by a pull request to
-this repository, and ships in the next release.
+There is no runtime registration: a row ships either as a pull request to
+this repository (an adapter, in the next release) or as an [agent
+plugin](#3-plugins) the user installs from their own npm package.
 
 An adapter is an [`Agent`](../internal/agent/agent.go) value. What your
 app offers decides its shape:
@@ -161,7 +162,7 @@ each system.
 ## 3. Plugins
 
 A plugin is an npm package magpie runs; the user installs it from
-Settings → Plugins or with `magpie plugin add <package>`. There are two
+Settings → Plugins or with `magpie plugin add <package>`. There are three
 kinds ([plugin guide](https://usemagpie.ai/docs/plugins)):
 
 - **Provider plugins**, OpenCode's `auth` hook or a pi package: a new
@@ -169,15 +170,18 @@ kinds ([plugin guide](https://usemagpie.ai/docs/plugins)):
   itself. They sign in, list models and make requests.
 - **Gateway middleware**: rewrites requests and replies as they pass
   (`onRequest`, `onAccount`, `onProvider`, `onEvent`, `onResponse`).
-
-A plugin can't add a row to the Agents page or write another app's
-config, so it is not how an app registers itself.
+- **Agent plugins** (`"magpie": { "agent": ... }` in `package.json`, or a
+  single `*.agent.js`; see [Agent plugins](reference.md#agent-plugins)):
+  a row on the Agents page for an app magpie has no adapter of its own
+  for. The user still installs the plugin themselves, and the row's
+  behavior follows the plugin protocol rather than a built-in adapter.
 
 ## What isn't there
 
 - No API or link lets another app register itself as an agent, or install
   a plugin, without the user: plugins are installed in magpie by the user,
-  and agent rows come from adapters in magpie's source.
+  and agent rows come either from adapters in magpie's source or from an
+  agent plugin the user has installed.
 - `magpie://import` links add a *provider* (a source of models, with its
   key), not an agent or an app; see [Import links](reference.md#import-links).
 - `magpie://plugin?name=<npm package>` and a plugin page's
