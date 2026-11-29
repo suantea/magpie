@@ -679,6 +679,12 @@ func keep(fs []found, s sessions.Session, proj *memory.Project, their string) in
 func Keep(ctx context.Context, first, interval time.Duration, auto func() string, complete Complete) {
 	t := time.NewTimer(first)
 	defer t.Stop()
+	// A failed tidy is retried with a growing delay (doubling up to a
+	// day), so a model that can't answer isn't asked every hour; the
+	// delay resets on the first success or when the model changes (#8166).
+	var backoff time.Duration
+	var nextTry time.Time
+	var lastModel string
 	for {
 		select {
 		case <-ctx.Done():
@@ -701,8 +707,29 @@ func Keep(ctx context.Context, first, interval time.Duration, auto func() string
 			log.Println("memory: reading conversations:", err) // and in the Memory tab
 		}
 		if st, err := Load(); err == nil && Dreams(st, now()) {
-			if _, err := Dream(ctx, auto(), complete); err != nil && !errors.Is(err, ErrRunning) {
-				log.Println("memory: tidying:", err)
+			m := auto()
+			if m != lastModel {
+				lastModel, backoff, nextTry = m, 0, time.Time{}
+			}
+			if !now().Before(nextTry) {
+				_, err := Dream(ctx, m, complete)
+				switch {
+				case err == nil:
+					backoff, nextTry = 0, time.Time{}
+				case errors.Is(err, ErrRunning):
+					// a tidy is already going in this or another process;
+					// try again on the next tick, without backing off
+				default:
+					log.Println("memory: tidying:", err)
+					delay := 2 * time.Hour
+					if backoff != 0 {
+						delay = 2 * backoff
+					}
+					if delay > 24*time.Hour {
+						delay = 24 * time.Hour
+					}
+					backoff, nextTry = delay, now().Add(delay)
+				}
 			}
 		}
 	}
